@@ -1,5 +1,7 @@
 <?xml version = "1.0"?>
 <robot name = "service_bot" xmlns:xacro="http://www.ros.org/wiki/xacro">
+    <!-- Yaw of the real RPLIDAR on its mount (rad). 0 in sim; set 3.14159 if the real scan appears rotated 180 deg. -->
+    <xacro:arg name="lidar_yaw" default="0.0"/>
     <material name="orange">
         <color rgba="1.0 0.5 0.0 1.0"/>
     </material>
@@ -435,7 +437,7 @@
     <child link="lidar_link"/>
 
     <!-- Position of LiDAR -->
-    <origin xyz="0.175 0 0.48" rpy="0 0 0"/>
+    <origin xyz="0.175 0 0.48" rpy="0 0 $(arg lidar_yaw)"/>
 
 </joint>
 
