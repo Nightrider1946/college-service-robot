@@ -1,0 +1,40 @@
+<!-- Real robot bringup: URDF + ESP32 odometry bridge + RPLIDAR A2M12.
+     Publishes /odom, TF odom->base_footprint->...->lidar_link, /scan. -->
+<launch>
+    <arg name="esp_port" default="/dev/ttyACM0" />
+    <arg name="lidar_port" default="/dev/ttyUSB0" />
+    <!-- Measured on the real bot. Fine-tune after calibration. -->
+    <arg name="wheel_radius" default="0.05" />
+    <arg name="wheel_separation" default="0.32" />
+    <arg name="invert_left_encoder" default="false" />
+    <arg name="invert_right_encoder" default="true" />
+    <arg name="max_pwm" default="80" />
+    <!-- Set to 3.14159 if obstacles in front of the bot show up behind it in RViz -->
+    <arg name="lidar_yaw" default="0.0" />
+
+    <let name="urdf_path" value="$(find-pkg-share service_bot_description)/urdf/service_bot.urdf.xacro" />
+
+    <node pkg="robot_state_publisher" exec="robot_state_publisher">
+        <param name="robot_description" value="$(command 'xacro $(var urdf_path) lidar_yaw:=$(var lidar_yaw)')" type="str" />
+        <param name="use_sim_time" value="false" />
+    </node>
+
+    <node pkg="service_bot_hardware" exec="odom_bridge" name="odom_bridge" output="screen">
+        <param name="port" value="$(var esp_port)" />
+        <param name="wheel_radius" value="$(var wheel_radius)" />
+        <param name="wheel_separation" value="$(var wheel_separation)" />
+        <param name="invert_left_encoder" value="$(var invert_left_encoder)" />
+        <param name="invert_right_encoder" value="$(var invert_right_encoder)" />
+        <param name="max_pwm" value="$(var max_pwm)" />
+    </node>
+
+    <node pkg="rplidar_ros" exec="rplidar_node" name="rplidar_node" output="screen">
+        <param name="channel_type" value="serial" />
+        <param name="serial_port" value="$(var lidar_port)" />
+        <param name="serial_baudrate" value="256000" />
+        <param name="frame_id" value="lidar_link" />
+        <param name="inverted" value="false" />
+        <param name="angle_compensate" value="true" />
+        <param name="scan_mode" value="Sensitivity" />
+    </node>
+</launch>
