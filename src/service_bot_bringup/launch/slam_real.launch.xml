@@ -1,0 +1,32 @@
+<!-- Real robot SLAM: hardware bringup + slam_toolbox (online async) + RViz.
+     Drive with teleop_twist_keyboard in another terminal. -->
+<launch>
+    <arg name="esp_port" default="/dev/ttyACM0" />
+    <arg name="lidar_port" default="/dev/ttyUSB0" />
+    <arg name="wheel_radius" default="0.05" />
+    <arg name="wheel_separation" default="0.32" />
+    <arg name="invert_left_encoder" default="false" />
+    <arg name="invert_right_encoder" default="false" />
+    <arg name="max_pwm" default="80" />
+    <arg name="lidar_yaw" default="0.0" />
+    <arg name="rviz" default="true" />
+
+    <include file="$(find-pkg-share service_bot_bringup)/launch/robot_hw.launch.xml">
+        <arg name="esp_port" value="$(var esp_port)" />
+        <arg name="lidar_port" value="$(var lidar_port)" />
+        <arg name="wheel_radius" value="$(var wheel_radius)" />
+        <arg name="wheel_separation" value="$(var wheel_separation)" />
+        <arg name="invert_left_encoder" value="$(var invert_left_encoder)" />
+        <arg name="invert_right_encoder" value="$(var invert_right_encoder)" />
+        <arg name="max_pwm" value="$(var max_pwm)" />
+        <arg name="lidar_yaw" value="$(var lidar_yaw)" />
+    </include>
+
+    <include file="$(find-pkg-share slam_toolbox)/launch/online_async_launch.py">
+        <arg name="slam_params_file" value="$(find-pkg-share service_bot_bringup)/config/slam_real.yaml" />
+        <arg name="use_sim_time" value="false" />
+    </include>
+
+    <node pkg="rviz2" exec="rviz2" if="$(var rviz)"
+          args="-d $(find-pkg-share service_bot_bringup)/config/slam_real.rviz" />
+</launch>

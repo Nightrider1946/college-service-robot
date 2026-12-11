@@ -1,0 +1,31 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+    <!--
+    NOT USED YET. Tonight the real bot uses the odom_bridge node and Gazebo
+    uses the DiffDrive plugin, so nothing loads this block (robot_state_publisher
+    and Gazebo ignore <ros2_control> without a controller manager).
+
+    Later (roadmap: ros2_control step) replace mock_components/GenericSystem
+    with your ESP32 hardware interface plugin and start controller_manager
+    with diff_drive_controller. Joint names match mobile_base.xacro.
+    -->
+    <ros2_control name="MobileBaseHardwareInterface" type="system">
+        <hardware>
+            <plugin>mock_components/GenericSystem</plugin>
+            <param name="calculate_dynamics">true</param>
+        </hardware>
+
+        <joint name="base_front_right_wheel_joint">
+            <command_interface name="velocity"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+
+        <joint name="base_front_left_wheel_joint">
+            <command_interface name="velocity"/>
+            <state_interface name="position"/>
+            <state_interface name="velocity"/>
+        </joint>
+    </ros2_control>
+
+</robot>
