@@ -33,8 +33,8 @@ class OdomBridge(Node):
         p('port', '/dev/ttyACM0')
         p('baud', 115200)
         # Geometry: defaults are the URDF values. Calibrate on the real bot.
-        p('wheel_radius', 0.075)        # m
-        p('wheel_separation', 0.56)     # m, centre of left tyre to centre of right tyre
+        p('wheel_radius', 0.05)         # m
+        p('wheel_separation', 0.32)     # m, centre of left tyre to centre of right tyre
         p('counts_per_rev', 12532.0)    # encoder counts per OUTPUT shaft revolution
         p('invert_left_encoder', False)
         p('invert_right_encoder', False)

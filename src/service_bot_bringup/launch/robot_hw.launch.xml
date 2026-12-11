@@ -3,9 +3,9 @@
 <launch>
     <arg name="esp_port" default="/dev/ttyACM0" />
     <arg name="lidar_port" default="/dev/ttyUSB0" />
-    <!-- Defaults are the URDF values. Replace with your measured/calibrated values. -->
-    <arg name="wheel_radius" default="0.075" />
-    <arg name="wheel_separation" default="0.56" />
+    <!-- Measured on the real bot. Fine-tune after calibration. -->
+    <arg name="wheel_radius" default="0.05" />
+    <arg name="wheel_separation" default="0.32" />
     <arg name="invert_left_encoder" default="false" />
     <arg name="invert_right_encoder" default="false" />
     <arg name="max_pwm" default="80" />
