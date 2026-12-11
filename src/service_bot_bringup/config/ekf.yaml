@@ -1,0 +1,84 @@
+ekf_filter_node:
+  ros__parameters:
+
+    use_sim_time: true
+
+    frequency: 50.0
+    sensor_timeout: 0.1
+
+    # IMPORTANT:
+    # Gazebo currently publishes odom -> base_footprint.
+    # Therefore EKF will NOT publish TF during the first test.
+    publish_tf: false
+
+    # Frames
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_footprint
+    world_frame: odom
+
+    # ==================================================
+    # WHEEL ODOMETRY
+    # ==================================================
+
+    odom0: /odom
+
+    odom0_config: [
+      true,   # x
+      true,   # y
+      false,  # z
+
+      false,  # roll
+      false,  # pitch
+      true,   # yaw
+
+      true,   # vx
+      false,  # vy
+      false,  # vz
+
+      false,  # vroll
+      false,  # vpitch
+      true,   # vyaw
+
+      false,  # ax
+      false,  # ay
+      false   # az
+    ]
+
+    odom0_differential: false
+    odom0_relative: false
+    odom0_queue_size: 10
+
+    # ==================================================
+    # IMU
+    # ==================================================
+
+    imu0: /imu
+
+    imu0_config: [
+      false,  # x
+      false,  # y
+      false,  # z
+
+      false,  # roll
+      false,  # pitch
+      false,  # yaw
+
+      false,  # vx
+      false,  # vy
+      false,  # vz
+
+      false,  # vroll
+      false,  # vpitch
+      true,   # vyaw
+
+      false,  # ax
+      false,  # ay
+      false   # az
+    ]
+
+    imu0_differential: false
+    imu0_relative: false
+    imu0_queue_size: 20
+
+    imu0_remove_gravitational_acceleration: true

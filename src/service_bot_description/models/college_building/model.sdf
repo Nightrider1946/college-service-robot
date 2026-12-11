@@ -1,0 +1,44 @@
+<?xml version="1.0"?>
+
+<sdf version="1.10">
+
+    <model name="college_building">
+
+        <static>true</static>
+
+        <link name="building">
+
+            <visual name="visual">
+
+                <geometry>
+                    <mesh>
+                        <uri>model://college_building/track_3.stl</uri>
+                        <scale>0.001 0.001 0.001</scale>
+                    </mesh>
+                </geometry>
+
+                <material>
+                    <ambient>0.7 0.7 0.7 1</ambient>
+                    <diffuse>0.7 0.7 0.7 1</diffuse>
+                    <specular>0.2 0.2 0.2 1</specular>
+                </material>
+
+            </visual>
+
+
+            <collision name="collision">
+
+                <geometry>
+                    <mesh>
+                        <uri>model://college_building/track_3.stl</uri>
+                        <scale>0.001 0.001 0.001</scale>
+                    </mesh>
+                </geometry>
+
+            </collision>
+
+        </link>
+
+    </model>
+
+</sdf>
