@@ -12,6 +12,7 @@ setup(
         ('share/' + package_name, ['package.xml']),
         ('share/' + package_name + '/config', ['config/locations_example.yaml',
             'config/save_real_map2_locations.sh']),
+        ('share/' + package_name + '/web', ['web/index.html']),
     ],
     install_requires=['setuptools'],
     zip_safe=True,
@@ -24,6 +25,7 @@ setup(
         'console_scripts': [
             'save_location = service_bot_navigation.save_location:main',
             'go_to = service_bot_navigation.go_to:main',
+            'web_control = service_bot_navigation.web_control:main',
         ],
     },
 )

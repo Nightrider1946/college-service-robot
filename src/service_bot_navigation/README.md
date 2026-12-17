@@ -91,3 +91,38 @@ The script waits for Nav2 to be active and for an AMCL pose before moving. It
 deliberately does not use `waitUntilNav2Active()` with AMCL, because that call
 keeps publishing a (0, 0) initial pose until AMCL answers, which can throw away
 the 2D Pose Estimate you set in RViz.
+
+## 3. Control from a web page (phone / laptop)
+
+`web_control` serves a page with one button per saved location, a big STOP
+button, the status (navigating / arrived / failed) and the robot on the map.
+It only uses the Python standard library, so there is nothing else to install
+and the phone does not need internet.
+
+1. Start the robot and Nav2 on the real map as usual, and localize it
+   (2D Pose Estimate, or the "Robot is standing at" box on the page).
+2. In a new terminal on the robot computer:
+
+   ```bash
+   ros2 run service_bot_navigation web_control
+   ```
+
+   It prints the address, e.g. `http://192.168.1.42:8080`.
+3. Open that address on a phone or laptop on the **same Wi-Fi**.
+
+Buttons are re-read from `locations.yaml` every second, so locations saved
+with `save_location` appear without restarting. A location still at
+`0, 0, 0` is shown as "not recorded" and asks before driving there.
+
+| Option | What it does |
+| --- | --- |
+| `--port 8080` | Web port. |
+| `--file PATH` | Locations file (default `~/service_bot/locations.yaml`). |
+| `--base-frame base_footprint` | Robot frame used for the position on the map. |
+| `--timeout 300` | Cancel a goal that takes longer than this many seconds. |
+
+STOP cancels the Nav2 goal and also sends one zero `cmd_vel`. Anyone on the
+same network who opens the page can drive the robot, so only run it on a
+network you trust. If the page does not open, check the firewall
+(`sudo ufw allow 8080`) and that both devices are on the same network
+(some college Wi-Fi blocks device-to-device traffic; a phone hotspot works).
