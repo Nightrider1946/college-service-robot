@@ -84,6 +84,35 @@ def get(data, name):
     return float(loc['x']), float(loc['y']), float(loc.get('yaw', 0.0))
 
 
+def pixel_to_map(map_yaml, px, py):
+    """Convert an image pixel (column px, row py; row 0 = top) of a map_server
+    map to map-frame metres, using the map YAML's resolution and origin."""
+    map_yaml = os.path.expanduser(map_yaml)
+    with open(map_yaml) as f:
+        meta = yaml.safe_load(f)
+    res = float(meta['resolution'])
+    ox, oy = float(meta['origin'][0]), float(meta['origin'][1])
+    image = os.path.join(os.path.dirname(map_yaml), meta['image'])
+    _, height = pgm_size(image)
+    # Centre of the pixel; image rows grow downwards, map y grows upwards.
+    return ox + (px + 0.5) * res, oy + (height - py - 0.5) * res
+
+
+def pgm_size(path):
+    """Return (width, height) from a PGM (P2/P5) header."""
+    tokens = []
+    with open(path, 'rb') as f:
+        while len(tokens) < 3:
+            line = f.readline()
+            if not line:
+                break
+            line = line.split(b'#', 1)[0]
+            tokens += line.split()
+    if not tokens or tokens[0] not in (b'P2', b'P5'):
+        raise ValueError(f'{path} is not a PGM file')
+    return int(tokens[1]), int(tokens[2])
+
+
 def normalize_angle(a):
     """Wrap an angle to [-pi, pi]."""
     return math.atan2(math.sin(a), math.cos(a))

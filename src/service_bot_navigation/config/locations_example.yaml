@@ -5,12 +5,14 @@
 # (change with --file or the SERVICE_BOT_LOCATIONS environment variable).
 map: real_map2
 locations:
+  # Spots marked on real_map2_fixed_v2.pgm (pixel column, row). Put them in
+  # your real file with the map's own origin:
+  #   save_location home --pixel 174 544  --map-yaml <path>/real_map2.yaml
+  #   save_location lift --pixel 433 1199 --map-yaml <path>/real_map2.yaml
   # home = top-left corner where the left and top corridors meet
-  # (pixel 174, 544 on real_map2_fixed_v2.pgm). Its map position is
-  #   x = origin_x + 8.70,  y = origin_y + 53.75
-  # using "origin" from your real_map2.yaml. If SLAM was started there it is
-  # about (0, 0). Best: drive there and run  save_location home
+  # lift = wide middle part of the bottom corridor
   home:    {x: 0.0, y: 0.0, yaw: 0.0}
+  lift:    {x: 0.0, y: 0.0, yaw: 0.0}
   office:  {x: 2.0, y: 0.5, yaw: 1.5708}
   library: {x: 5.0, y: -1.0, yaw: 3.1416}
   gate:    {x: -3.0, y: 0.0, yaw: 0.0}

@@ -50,3 +50,12 @@ def test_example_config_parses():
     here = os.path.dirname(__file__)
     data = locations.load(os.path.join(here, '..', 'config', 'locations_example.yaml'))
     assert 'office' in data['locations']
+
+
+def test_pixel_to_map(tmp_path):
+    (tmp_path / 'm.pgm').write_bytes(b'P5\n# c\n846 1619\n255\n' + bytes(846 * 1619))
+    (tmp_path / 'm.yaml').write_text(
+        'image: m.pgm\nresolution: 0.05\norigin: [-10.0, -20.0, 0]\n')
+    x, y = locations.pixel_to_map(str(tmp_path / 'm.yaml'), 433, 1199)
+    assert abs(x - (-10.0 + 433.5 * 0.05)) < 1e-9
+    assert abs(y - (-20.0 + (1619 - 1199 - 0.5) * 0.05)) < 1e-9

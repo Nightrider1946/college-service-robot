@@ -42,6 +42,11 @@ Other ways to record / manage:
 # heading given in degrees (0 = map +x, 90 = map +y):
 ros2 run service_bot_navigation save_location library --click --yaw 90
 
+# Use a pixel of the map image (column, row from the top-left), no robot needed.
+# home and lift as marked on real_map2_fixed_v2.pgm:
+ros2 run service_bot_navigation save_location home --pixel 174 544  --map-yaml ~/service_bot/maps/real_map2.yaml
+ros2 run service_bot_navigation save_location lift --pixel 433 1199 --map-yaml ~/service_bot/maps/real_map2.yaml
+
 ros2 run service_bot_navigation save_location --list      # show all
 ros2 run service_bot_navigation save_location --remove gate
 ros2 run service_bot_navigation save_location office      # again = overwrite

@@ -8,6 +8,10 @@ Usage (run while Nav2/AMCL or slam_toolbox is running):
   # Save a spot you click in RViz with the "Publish Point" tool:
   ros2 run service_bot_navigation save_location library --click --yaw 90
 
+  # Save a pixel of the map image (column, row from the top-left), no ROS needed:
+  ros2 run service_bot_navigation save_location lift --pixel 433 1199 \
+      --map-yaml ~/service_bot/maps/real_map2.yaml --yaw 0
+
   # Show or delete saved locations:
   ros2 run service_bot_navigation save_location --list
   ros2 run service_bot_navigation save_location --remove gate
@@ -31,6 +35,10 @@ def parse_args(argv):
     p.add_argument('--click', action='store_true',
                    help='wait for a point clicked in RViz (Publish Point tool, '
                         '/clicked_point) instead of using the robot pose')
+    p.add_argument('--pixel', nargs=2, type=float, metavar=('COL', 'ROW'),
+                   help='save a pixel of the map image instead (needs --map-yaml)')
+    p.add_argument('--map-yaml', default=None,
+                   help='map_server YAML of the map, used with --pixel')
     p.add_argument('--yaw', type=float, default=None,
                    help='heading in DEGREES to store (default: robot heading, '
                         'or 0 with --click)')
@@ -120,6 +128,14 @@ def main(argv=None):
               'save_location office   (or --list)')
         return 1
 
+    if args.pixel:
+        if not args.map_yaml:
+            print('--pixel needs --map-yaml <your map .yaml>')
+            return 1
+        x, y = locations.pixel_to_map(args.map_yaml, *args.pixel)
+        yaw = math.radians(args.yaw) if args.yaw is not None else 0.0
+        return store(path, args, x, y, yaw)
+
     import rclpy
     rclpy.init()
     node = rclpy.create_node('save_location')
@@ -139,6 +155,10 @@ def main(argv=None):
         node.destroy_node()
         rclpy.try_shutdown()
 
+    return store(path, args, x, y, yaw)
+
+
+def store(path, args, x, y, yaw):
     replaced = locations.set_location(path, args.name, x, y, yaw, args.map_name)
     verb = 'Updated' if replaced else 'Saved'
     print(f"{verb} '{args.name}': x={x:.3f} y={y:.3f} "
