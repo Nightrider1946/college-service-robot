@@ -42,6 +42,9 @@ Other ways to record / manage:
 # heading given in degrees (0 = map +x, 90 = map +y):
 ros2 run service_bot_navigation save_location library --click --yaw 90
 
+# All places marked on real_map2_fixed_v2.pgm in one go (no robot needed):
+bash $(ros2 pkg prefix service_bot_navigation)/share/service_bot_navigation/config/save_real_map2_locations.sh ~/service_bot/maps/real_map2.yaml
+
 # Use a pixel of the map image (column, row from the top-left), no robot needed.
 # the spots marked on real_map2_fixed_v2.pgm:
 ros2 run service_bot_navigation save_location home --pixel 174 544  --map-yaml ~/service_bot/maps/real_map2.yaml
