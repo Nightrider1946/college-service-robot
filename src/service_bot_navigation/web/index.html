@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Service Bot</title>
+<style>
+*{box-sizing:border-box}
+body{font-family:system-ui,sans-serif;background:#111;color:#eee;margin:0;padding:12px;max-width:900px;margin:auto}
+h1{font-size:20px;margin:4px 0 10px;display:flex;justify-content:space-between;align-items:center}
+#conn{font-size:13px;font-weight:normal;color:#aaa}
+#conn.bad{color:#f66}
+#card{border-radius:14px;padding:14px;margin-bottom:12px;background:#333;transition:background .2s}
+#card.navigating{background:#1f4e8c}
+#card.arrived{background:#1d6b3a}
+#card.failed{background:#8c2a1f}
+#card.cancelled,#card.waiting,#card.starting{background:#6b5a1d}
+#state{font-size:22px;font-weight:bold}
+#msg{margin-top:4px}
+#extra{margin-top:4px;font-size:14px;opacity:.85}
+#stop{width:100%;height:72px;font-size:28px;font-weight:bold;border:0;border-radius:14px;background:#d22;color:#fff;margin-bottom:12px}
+#stop:active{background:#a00}
+#locs{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin-bottom:12px}
+.loc{height:64px;font-size:17px;border:0;border-radius:12px;background:#2d2d2d;color:#fff;padding:4px}
+.loc:active{background:#2a7}
+.loc.target{outline:3px solid #4af}
+.loc.unset{color:#888}
+.loc small{display:block;font-size:11px;color:#999}
+.loc:disabled{opacity:.4}
+#mapbox{background:#222;border-radius:12px;padding:6px;text-align:center}
+canvas{max-width:100%;touch-action:manipulation}
+#pose{font-size:14px;color:#bbb;margin:6px 0}
+details{margin-top:12px;background:#1b1b1b;border-radius:12px;padding:10px}
+summary{cursor:pointer}
+select,.small{font-size:16px;padding:8px;border-radius:8px;border:0;margin:6px 4px 0 0}
+.small{background:#444;color:#fff}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:#000c;padding:10px 16px;border-radius:10px;display:none}
+</style></head><body>
+<h1>Service Bot <span id="conn">connecting...</span></h1>
+
+<div id="card" class="starting">
+  <div id="state">Starting</div>
+  <div id="msg"></div>
+  <div id="extra"></div>
+</div>
+
+<button id="stop">STOP</button>
+
+<div id="locs"></div>
+
+<div id="mapbox">
+  <canvas id="map" width="300" height="200"></canvas>
+  <div id="pose">Position: unknown (not localized yet)</div>
+</div>
+
+<details>
+  <summary>Robot is standing at a saved place (set its position)</summary>
+  <p style="font-size:14px;color:#aaa">Same as "2D Pose Estimate" in RViz: use it when the
+  robot was just turned on at a known spot, e.g. home.</p>
+  <select id="poseSel"></select><button class="small" id="poseBtn">Set position</button>
+</details>
+
+<div id="toast"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const LABEL = {starting:'Starting', waiting:'Waiting for Nav2', idle:'Ready',
+  navigating:'Navigating', arrived:'Arrived', failed:'Failed', cancelled:'Stopped'};
+let last = null, locKey = '', mapInfo = null, mapImg = null, mapVersion = -1, fails = 0;
+
+function toast(t){ const e=$('toast'); e.textContent=t; e.style.display='block';
+  clearTimeout(toast.t); toast.t=setTimeout(()=>e.style.display='none',2500); }
+
+async function post(url, body){
+  try{
+    const r = await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},
+                               body:JSON.stringify(body||{})});
+    const j = await r.json(); toast(j.message || (j.ok?'OK':'Error'));
+  }catch(e){ toast('Robot not reachable'); }
+  poll();
+}
+
+function go(loc){
+  if(loc.unset && !confirm(loc.name+' is still at 0, 0 (not recorded yet?). Go anyway?')) return;
+  post('/api/go',{name:loc.name});
+}
+$('stop').onclick = () => post('/api/stop');
+$('poseBtn').onclick = () => {
+  const n=$('poseSel').value; if(n && confirm('Robot is standing at '+n+' right now?')) post('/api/set_pose',{name:n});
+};
+
+function buildButtons(locs, ready){
+  const key = JSON.stringify(locs)+ready;
+  if(key===locKey) return; locKey = key;
+  const box=$('locs'); box.innerHTML='';
+  if(!locs.length) box.innerHTML='<div>No locations saved yet (locations.yaml is empty).</div>';
+  locs.forEach(l=>{
+    const b=document.createElement('button'); b.className='loc'+(l.unset?' unset':'');
+    b.dataset.name=l.name; b.disabled=!ready;
+    b.innerHTML=l.name.replace(/_/g,' ')+(l.unset?'<small>not recorded</small>':'');
+    b.onclick=()=>go(l); box.appendChild(b);
+  });
+  const sel=$('poseSel'), cur=sel.value; sel.innerHTML='';
+  locs.forEach(l=>{ const o=document.createElement('option'); o.value=o.textContent=l.name; sel.appendChild(o); });
+  if(cur) sel.value=cur;
+}
+
+function render(s){
+  const c=$('card'); c.className=s.state;
+  $('state').textContent = LABEL[s.state]||s.state;
+  $('msg').textContent = s.message||'';
+  let ex='';
+  if(s.state==='navigating'){
+    if(s.distance!=null) ex+=s.distance.toFixed(1)+' m to go';
+    if(s.nav_time!=null) ex+=(ex?' · ':'')+Math.round(s.nav_time)+' s';
+  }
+  $('extra').textContent = ex;
+  buildButtons(s.locations||[], s.ready);
+  document.querySelectorAll('.loc').forEach(b=>b.classList.toggle('target',
+    s.state==='navigating' && b.dataset.name===s.target));
+  $('pose').textContent = s.pose
+    ? `Position: x ${s.pose.x.toFixed(2)} m, y ${s.pose.y.toFixed(2)} m, heading ${Math.round(s.pose.yaw*180/Math.PI)}°`
+    : 'Position: unknown (not localized yet: set 2D Pose Estimate)';
+  if(s.map_version && s.map_version!==mapVersion){ mapVersion=s.map_version; loadMap(); }
+  drawMap(s);
+}
+
+async function poll(){
+  try{
+    const r = await fetch('/api/status',{cache:'no-store'});
+    last = await r.json(); fails=0;
+    $('conn').textContent='connected'; $('conn').className='';
+    render(last);
+  }catch(e){
+    if(++fails>2){ $('conn').textContent='robot not reachable'; $('conn').className='bad'; }
+  }
+}
+
+// ---------- map ----------
+async function loadMap(){
+  try{
+    const m = await (await fetch('/api/map',{cache:'no-store'})).json();
+    if(!m.data) return;
+    const bin = atob(m.data), W=m.width, H=m.height;
+    // crop to the known area so the corridors fill the screen
+    let x0=W,y0=H,x1=-1,y1=-1;
+    for(let r=0;r<H;r++) for(let col=0;col<W;col++){
+      if(bin.charCodeAt(r*W+col)!==255){ if(col<x0)x0=col; if(col>x1)x1=col; if(r<y0)y0=r; if(r>y1)y1=r; }
+    }
+    if(x1<0){x0=0;y0=0;x1=W-1;y1=H-1;}
+    const pad=10; x0=Math.max(0,x0-pad); y0=Math.max(0,y0-pad); x1=Math.min(W-1,x1+pad); y1=Math.min(H-1,y1+pad);
+    const cw=x1-x0+1, ch=y1-y0+1;
+    const off=document.createElement('canvas'); off.width=cw; off.height=ch;
+    const ctx=off.getContext('2d'), img=ctx.createImageData(cw,ch);
+    for(let py=0;py<ch;py++){
+      const r = H-1-(y0+py);   // image row 0 is the top, grid row 0 is the bottom
+      for(let px=0;px<cw;px++){
+        const v=bin.charCodeAt(r*W+x0+px), i=(py*cw+px)*4;
+        const g = v===255 ? 70 : (v>=65 ? 15 : (v<=20 ? 235 : 235-(v-20)*2.5));
+        img.data[i]=img.data[i+1]=img.data[i+2]=g; img.data[i+3]=255;
+      }
+    }
+    ctx.putImageData(img,0,0);
+    // grid cells x0..x1, flipped rows: map y increases towards the top of the image
+    mapInfo={W,H,res:m.resolution,ox:m.origin[0],oy:m.origin[1],x0,yTop:H-1-y0,cw,ch};
+    mapImg=off;
+    if(last) drawMap(last);
+  }catch(e){ console.log('map',e); }
+}
+
+function drawMap(s){
+  const cv=$('map'), ctx=cv.getContext('2d');
+  if(!mapImg){ cv.width=300; cv.height=40; ctx.fillStyle='#888'; ctx.font='14px sans-serif';
+    ctx.fillText('Waiting for the /map topic...',10,25); return; }
+  const maxW=Math.min(cv.parentElement.clientWidth-12, 880), maxH=window.innerHeight*0.7;
+  const k=Math.min(maxW/mapInfo.cw, maxH/mapInfo.ch);
+  const w=Math.round(mapInfo.cw*k), h=Math.round(mapInfo.ch*k);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}
+  ctx.imageSmoothingEnabled=false; ctx.drawImage(mapImg,0,0,w,h);
+  const P=(x,y)=>[((x-mapInfo.ox)/mapInfo.res-mapInfo.x0)*k,
+                  (mapInfo.yTop-(y-mapInfo.oy)/mapInfo.res)*k];
+  ctx.font='12px sans-serif';
+  (s.locations||[]).forEach(l=>{
+    if(l.unset) return;
+    const [x,y]=P(l.x,l.y), t=s.state==='navigating'&&s.target===l.name;
+    ctx.fillStyle=t?'#4af':'#e80'; ctx.beginPath(); ctx.arc(x,y,t?7:5,0,7); ctx.fill();
+    ctx.fillStyle='#000'; ctx.fillText(l.name,x+7,y-6); ctx.fillStyle='#fff'; ctx.fillText(l.name,x+6,y-7);
+  });
+  if(s.pose){
+    const [x,y]=P(s.pose.x,s.pose.y), a=-s.pose.yaw, r=10;
+    ctx.save(); ctx.translate(x,y); ctx.rotate(a);
+    ctx.fillStyle='#2c4'; ctx.strokeStyle='#000'; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(r,0); ctx.lineTo(-r*.7,r*.6); ctx.lineTo(-r*.4,0); ctx.lineTo(-r*.7,-r*.6); ctx.closePath();
+    ctx.stroke(); ctx.fill(); ctx.restore();
+  }
+}
+window.addEventListener('resize',()=>last&&drawMap(last));
+
+poll(); setInterval(poll, 700);
+</script>
+</body></html>
