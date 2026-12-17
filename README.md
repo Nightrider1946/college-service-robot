@@ -38,6 +38,10 @@ Validate navigation and robot behavior in Gazebo before hardware deployment.
 
 Create a platform that can later be extended for autonomous delivery applications.
 
+# Named locations
+
+Save places like office, library or gate on the map and send the robot to them (one or a route) with Nav2. See [src/service_bot_navigation/README.md](src/service_bot_navigation/README.md).
+
 <img width="595" height="485" alt="image" src="https://github.com/user-attachments/assets/5f9618b5-817f-4dd5-aeaa-b67ee08b09a5" /> <img width="787" height="737" alt="image" src="https://github.com/user-attachments/assets/06b8ff01-3afc-4223-a131-ac9fbfa2fd8d" />
 
 

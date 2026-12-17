@@ -1,0 +1,16 @@
+# Named locations on the map, in the "map" frame.
+# x, y in metres, yaw in radians (0 = facing +x on the map, 1.5708 = facing +y).
+# Record real ones with:  ros2 run service_bot_navigation save_location <name>
+# The real file lives at ~/service_bot/locations.yaml by default
+# (change with --file or the SERVICE_BOT_LOCATIONS environment variable).
+map: real_map2
+locations:
+  # home = top-left corner where the left and top corridors meet
+  # (pixel 174, 544 on real_map2_fixed_v2.pgm). Its map position is
+  #   x = origin_x + 8.70,  y = origin_y + 53.75
+  # using "origin" from your real_map2.yaml. If SLAM was started there it is
+  # about (0, 0). Best: drive there and run  save_location home
+  home:    {x: 0.0, y: 0.0, yaw: 0.0}
+  office:  {x: 2.0, y: 0.5, yaw: 1.5708}
+  library: {x: 5.0, y: -1.0, yaw: 3.1416}
+  gate:    {x: -3.0, y: 0.0, yaw: 0.0}
