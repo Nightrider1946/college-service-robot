@@ -10,12 +10,15 @@ locations:
   #   save_location home --pixel 174 544  --map-yaml <path>/real_map2.yaml
   #   save_location lift --pixel 433 1199 --map-yaml <path>/real_map2.yaml
   #   save_location water_filter_2 --pixel 260 1569 --map-yaml <path>/real_map2.yaml
+  #   save_location gym --pixel 622 1468 --map-yaml <path>/real_map2.yaml
   # home = top-left corner where the left and top corridors meet
   # lift = wide middle part of the bottom corridor
   # water_filter_2 = bottom of the left corridor
+  # gym = bottom of the right corridor
   home:    {x: 0.0, y: 0.0, yaw: 0.0}
   lift:    {x: 0.0, y: 0.0, yaw: 0.0}
   water_filter_2: {x: 0.0, y: 0.0, yaw: 0.0}
+  gym:     {x: 0.0, y: 0.0, yaw: 0.0}
   office:  {x: 2.0, y: 0.5, yaw: 1.5708}
   library: {x: 5.0, y: -1.0, yaw: 3.1416}
   gate:    {x: -3.0, y: 0.0, yaw: 0.0}
