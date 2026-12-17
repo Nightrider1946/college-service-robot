@@ -1,0 +1,32 @@
+# Named locations on the map, in the "map" frame.
+# x, y in metres, yaw in radians (0 = facing +x on the map, 1.5708 = facing +y).
+# Record real ones with:  ros2 run service_bot_navigation save_location <name>
+# The real file lives at ~/service_bot/locations.yaml by default
+# (change with --file or the SERVICE_BOT_LOCATIONS environment variable).
+map: real_map2
+locations:
+  # Spots marked on real_map2_fixed_v2.pgm (pixel column, row). Put them in
+  # your real file with the map's own origin:
+  #   save_location home --pixel 174 544  --map-yaml <path>/real_map2.yaml
+  #   save_location lift --pixel 433 1199 --map-yaml <path>/real_map2.yaml
+  #   save_location water_filter_2 --pixel 260 1569 --map-yaml <path>/real_map2.yaml
+  #   save_location gym --pixel 622 1468 --map-yaml <path>/real_map2.yaml
+  #   save_location water_filter_1 --pixel 174 511 --map-yaml <path>/real_map2.yaml
+  #   save_location water_filter_3 --pixel 691 1518 --map-yaml <path>/real_map2.yaml
+  #   save_location lift_6 --pixel 381 1166 --map-yaml <path>/real_map2.yaml
+  # or all at once: bash config/save_real_map2_locations.sh <path>/real_map2.yaml
+  # home = top-left corner where the left and top corridors meet
+  # lift = wide middle part of the bottom corridor
+  # water_filter_2 = bottom of the left corridor
+  # gym = bottom of the right corridor
+  # water_filter_1 = just above home; water_filter_3 = right of gym
+  home:    {x: 0.0, y: 0.0, yaw: 0.0}
+  lift:    {x: 0.0, y: 0.0, yaw: 0.0}
+  water_filter_2: {x: 0.0, y: 0.0, yaw: 0.0}
+  gym:     {x: 0.0, y: 0.0, yaw: 0.0}
+  water_filter_1: {x: 0.0, y: 0.0, yaw: 0.0}
+  water_filter_3: {x: 0.0, y: 0.0, yaw: 0.0}
+  lift_6:  {x: 0.0, y: 0.0, yaw: 0.0}
+  office:  {x: 2.0, y: 0.5, yaw: 1.5708}
+  library: {x: 5.0, y: -1.0, yaw: 3.1416}
+  gate:    {x: -3.0, y: 0.0, yaw: 0.0}
