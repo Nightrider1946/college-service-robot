@@ -53,6 +53,7 @@ ros2 run service_bot_navigation save_location water_filter_2 --pixel 260 1569 --
 ros2 run service_bot_navigation save_location gym --pixel 622 1468 --map-yaml ~/service_bot/maps/real_map2.yaml
 ros2 run service_bot_navigation save_location water_filter_1 --pixel 174 511 --map-yaml ~/service_bot/maps/real_map2.yaml
 ros2 run service_bot_navigation save_location water_filter_3 --pixel 691 1518 --map-yaml ~/service_bot/maps/real_map2.yaml
+ros2 run service_bot_navigation save_location cabin --pixel 553 544 --map-yaml ~/service_bot/maps/real_map2.yaml
 
 ros2 run service_bot_navigation save_location --list      # show all
 ros2 run service_bot_navigation save_location --remove gate

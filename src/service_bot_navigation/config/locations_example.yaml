@@ -14,12 +14,14 @@ locations:
   #   save_location water_filter_1 --pixel 174 511 --map-yaml <path>/real_map2.yaml
   #   save_location water_filter_3 --pixel 691 1518 --map-yaml <path>/real_map2.yaml
   #   save_location lift_6 --pixel 381 1166 --map-yaml <path>/real_map2.yaml
+  #   save_location cabin --pixel 553 544 --map-yaml <path>/real_map2.yaml
   # or all at once: bash config/save_real_map2_locations.sh <path>/real_map2.yaml
   # home = top-left corner where the left and top corridors meet
   # lift = wide middle part of the bottom corridor
   # water_filter_2 = bottom of the left corridor
   # gym = bottom of the right corridor
   # water_filter_1 = just above home; water_filter_3 = right of gym
+  # cabin = right end of the top corridor
   home:    {x: 0.0, y: 0.0, yaw: 0.0}
   lift:    {x: 0.0, y: 0.0, yaw: 0.0}
   water_filter_2: {x: 0.0, y: 0.0, yaw: 0.0}
@@ -27,6 +29,7 @@ locations:
   water_filter_1: {x: 0.0, y: 0.0, yaw: 0.0}
   water_filter_3: {x: 0.0, y: 0.0, yaw: 0.0}
   lift_6:  {x: 0.0, y: 0.0, yaw: 0.0}
+  cabin:   {x: 0.0, y: 0.0, yaw: 0.0}
   office:  {x: 2.0, y: 0.5, yaw: 1.5708}
   library: {x: 5.0, y: -1.0, yaw: 3.1416}
   gate:    {x: -3.0, y: 0.0, yaw: 0.0}

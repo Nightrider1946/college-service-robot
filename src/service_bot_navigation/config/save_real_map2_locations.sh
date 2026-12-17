@@ -13,5 +13,6 @@ s lift_6          381 1166
 s water_filter_2  260 1569
 s gym             622 1468
 s water_filter_3  691 1518
+s cabin           553  544
 
 ros2 run service_bot_navigation save_location --list
