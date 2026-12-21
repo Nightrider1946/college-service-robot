@@ -124,11 +124,13 @@ def distance_from_box(box, image_width, image_height, hfov, person_height):
 
 
 def scan_range_at(ranges, angle_min, angle_increment, bearing, half_window,
-                  range_min=0.05, range_max=12.0):
+                  range_min=0.05, range_max=12.0, rank=None):
     """Closest valid lidar range within +-half_window rad of ``bearing``.
 
-    Uses the 20th percentile instead of the minimum so one stray point does
-    not count. Returns None if there are no valid points.
+    By default uses the 20th percentile instead of the minimum so one stray
+    point does not count. With ``rank`` = k it returns the (k+1)-th closest
+    point instead (used for the safety stop, so even a thin table leg counts).
+    Returns None if there are no valid points.
     """
     if not ranges or angle_increment == 0:
         return None
@@ -143,6 +145,8 @@ def scan_range_at(ranges, angle_min, angle_increment, bearing, half_window,
     if not vals:
         return None
     vals.sort()
+    if rank is not None:
+        return vals[min(rank, len(vals) - 1)]
     return vals[int(0.2 * (len(vals) - 1))]
 
 

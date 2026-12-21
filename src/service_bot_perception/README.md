@@ -112,7 +112,7 @@ Everything else is in `config/person_follow.yaml`.
 | Turns the **wrong way** (away from you) | The camera image is mirrored: in IP Webcam turn off *mirror / flip*. Using the front camera mirrors too, use the back camera. |
 | Turns right but overshoots / wobbles | Lower `k_angular` (e.g. `1.0`) or `max_angular`. |
 | Too slow to react | Raise `k_angular` / `k_linear` a little. Use `yolo_imgsz: 320` for more frames per second. |
-| Says `distance ... (camera)` all the time, never `(lidar)` | The lidar misses your legs. Check `scan_yaw_offset` equals your `lidar_yaw` (`3.14159` if you set that). |
+| Says `distance ... (camera)` all the time, never `(lidar)` | The lidar misses your legs. The follower reads the lidar's mounting angle from TF (look for `Lidar yaw from TF: 90.0 deg` at start). If TF is missing it uses `scan_yaw_offset`, which must equal `lidar_yaw` in robot_hw (1.5708). |
 | `BLOCKED, obstacle at ...` | Something is within `stop_distance` (0.4 m) in front. This is the safety stop. |
 | Detection very slow (< 3 FPS) | Use `yolo_imgsz: 320`. With an NVIDIA GPU set `device: "0"`. |
 

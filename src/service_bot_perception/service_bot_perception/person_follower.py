@@ -24,6 +24,7 @@ import math
 import cv2
 import numpy as np
 import rclpy
+import rclpy.time
 from geometry_msgs.msg import Twist
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from rclpy.executors import MultiThreadedExecutor
@@ -31,6 +32,7 @@ from rclpy.node import Node
 from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy, qos_profile_sensor_data
 from sensor_msgs.msg import Image, LaserScan
 from std_srvs.srv import SetBool
+from tf2_ros import Buffer, TransformListener
 
 from .detectors import make_detector
 from .follow_logic import (FollowParams, TargetTracker, bearing_from_box,
@@ -61,7 +63,9 @@ class PersonFollower(Node):
         d('camera_hfov_deg', 65.0)       # horizontal field of view of the phone camera
         d('person_height', 1.7)          # m, for the camera-only distance guess
         d('use_scan', True)
-        d('scan_yaw_offset', 0.0)        # = lidar_yaw used in robot_hw.launch.xml
+        d('scan_yaw_from_tf', True)      # read the lidar's yaw from TF (base_frame -> scan frame)
+        d('base_frame', 'base_footprint')
+        d('scan_yaw_offset', 1.5708)     # used only if TF is off / missing; = lidar_yaw
         d('scan_window_deg', 4.0)
         d('stop_distance', 0.4)          # m, nothing may be closer than this in front
         d('safety_angle_deg', 25.0)
@@ -86,6 +90,12 @@ class PersonFollower(Node):
         self.person_height = float(g('person_height'))
         self.use_scan = bool(g('use_scan'))
         self.scan_yaw_offset = float(g('scan_yaw_offset'))
+        self.scan_yaw_from_tf = bool(g('scan_yaw_from_tf'))
+        self.scan_yaw_known = not self.scan_yaw_from_tf
+        self.base_frame = str(g('base_frame'))
+        if self.scan_yaw_from_tf:
+            self.tf_buffer = Buffer()
+            self.tf_listener = TransformListener(self.tf_buffer, self)
         self.scan_window = math.radians(float(g('scan_window_deg')))
         self.stop_distance = float(g('stop_distance'))
         self.safety_angle = math.radians(float(g('safety_angle_deg')))
@@ -145,7 +155,25 @@ class PersonFollower(Node):
         return res
 
     def scan_cb(self, msg):
+        if not self.scan_yaw_known:
+            self.lookup_scan_yaw(msg.header.frame_id)
         self.scan = msg
+
+    def lookup_scan_yaw(self, scan_frame):
+        """Scan angles are in the lidar frame. Get its yaw on the robot from TF."""
+        try:
+            t = self.tf_buffer.lookup_transform(self.base_frame, scan_frame, rclpy.time.Time())
+        except Exception as e:
+            self.get_logger().warn(
+                f'No TF {self.base_frame} -> {scan_frame} yet ({e.__class__.__name__}), '
+                f'using scan_yaw_offset {self.scan_yaw_offset:.3f}', throttle_duration_sec=5.0)
+            return
+        q = t.transform.rotation
+        self.scan_yaw_offset = math.atan2(2.0 * (q.w * q.z + q.x * q.y),
+                                          1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        self.scan_yaw_known = True
+        self.get_logger().info(
+            f'Lidar yaw from TF: {math.degrees(self.scan_yaw_offset):.1f} deg')
 
     def image_cb(self, msg):
         if msg.encoding not in ('bgr8', 'rgb8'):
@@ -240,7 +268,7 @@ class PersonFollower(Node):
         s = self.scan
         return scan_range_at(s.ranges, s.angle_min, s.angle_increment,
                              -self.scan_yaw_offset, self.safety_angle,
-                             s.range_min, s.range_max)
+                             s.range_min, s.range_max, rank=2)
 
     # ---------------- helpers ----------------
     def now_s(self):

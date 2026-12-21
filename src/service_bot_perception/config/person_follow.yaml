@@ -29,7 +29,9 @@ person_follower:
     camera_hfov_deg: 65.0  # most phone main cameras are 60-70 deg in landscape
     person_height: 1.7
     use_scan: true
-    scan_yaw_offset: 0.0   # same value as lidar_yaw in robot_hw.launch.xml
+    scan_yaw_from_tf: true # read the lidar's mounting yaw from TF (robot_hw must be running)
+    base_frame: base_footprint
+    scan_yaw_offset: 1.5708 # fallback only if TF is missing: same as lidar_yaw in robot_hw
     scan_window_deg: 4.0
     stop_distance: 0.4     # never drive forward with anything this close in front
     safety_angle_deg: 25.0

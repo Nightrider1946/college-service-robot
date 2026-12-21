@@ -84,3 +84,14 @@ def test_tracker_without_ids_uses_overlap():
 def test_ramp():
     assert ramp(0.0, 1.0, 0.1) == 0.1
     assert ramp(0.5, 0.0, 0.1) == 0.4
+
+
+def test_scan_rank_sees_thin_obstacle():
+    n = 360
+    inc = 2 * math.pi / n
+    ranges = [5.0] * n
+    ranges[0] = ranges[1] = ranges[2] = 0.3   # thin leg, 3 of 51 points
+    assert scan_range_at(ranges, 0.0, inc, 0.0, math.radians(25)) == 5.0
+    assert scan_range_at(ranges, 0.0, inc, 0.0, math.radians(25), rank=2) == 0.3
+    ranges[1] = ranges[2] = 5.0               # single stray point is ignored
+    assert scan_range_at(ranges, 0.0, inc, 0.0, math.radians(25), rank=2) == 5.0
