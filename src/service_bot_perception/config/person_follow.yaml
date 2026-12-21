@@ -1,0 +1,59 @@
+# Person following settings. Edit, then rebuild (or use --symlink-install).
+phone_camera:
+  ros__parameters:
+    url: "http://192.168.1.23:8080/video"   # overridden by the launch arg phone_url
+    width: 640
+    fps: 15.0
+    rotate: 0            # 90 / 180 / 270 if the picture is sideways or upside down
+    frame_id: camera_link
+
+person_follower:
+  ros__parameters:
+    mode: nav2           # nav2 = Nav2 plans around obstacles (Nav2 must be running)
+                         # direct = no Nav2, drives straight at the person
+    detector: yolo       # yolo (needs: pip3 install ultralytics) or hog (no install, weaker)
+    yolo_model: yolov8n.pt
+    yolo_imgsz: 416      # lower (320) = faster, higher (640) = sees people further away
+    device: cpu
+    confidence: 0.4
+
+    follow_distance: 1.0 # m gap to keep to the person
+    distance_deadband: 0.15
+    angle_deadband_deg: 3.0
+    k_linear: 0.6
+    k_angular: 1.5
+    max_linear: 0.22     # m/s, start slow
+    max_reverse: 0.0     # set e.g. 0.1 to back away when the person walks towards the bot
+    max_angular: 0.6     # rad/s
+    max_accel: 0.5
+    max_ang_accel: 2.0
+
+    camera_hfov_deg: 65.0  # most phone main cameras are 60-70 deg in landscape
+    person_height: 1.7
+    use_scan: true
+    scan_yaw_from_tf: true # read the lidar's mounting yaw from TF (robot_hw must be running)
+    base_frame: base_footprint
+    scan_yaw_offset: 1.5708 # fallback only if TF is missing: same as lidar_yaw in robot_hw
+    scan_window_deg: 4.0
+    stop_distance: 0.4     # never drive forward with anything this close in front
+    safety_angle_deg: 25.0
+
+    lost_timeout: 2.0
+    hold_time: 1.0         # keep following the last seen spot when YOLO misses a few frames
+    camera_latency: 0.25   # phone stream delay (s); the turn made since then is taken from odom
+    use_odom: true
+    odom_frame: odom
+    distance_filter: 0.5   # smooth the lidar distance (legs swing while walking)
+    search_angular: 0.4    # rad/s turning to look for a lost person, 0 = off
+
+    # nav2 mode
+    global_frame: map      # Nav2's map frame
+    follow_bt: ""          # "" = behavior_trees/follow_person.xml from this package
+    goal_rate: 2.0         # Hz, moving-goal updates
+    predict_time: 1.0      # s: when lost, go where the person should be 1 s later
+    predict_max_dist: 1.0  # m: but at most this far past where they were last seen
+    reacquire_radius: 1.5  # m: after losing them, only follow someone this close to that spot
+    reacquire_growth: 0.7  # m/s: ...growing while they are out of sight, since they keep walking
+    forget_time: 30.0      # s: after this, follow whoever shows up
+    image_timeout: 1.0
+    rate: 10.0
