@@ -110,6 +110,8 @@ class PersonFollower(Node):
         self.cmd = (0.0, 0.0)
         self.was_moving = False
         self.status = 'waiting for camera'
+        self.n_people = 0
+        self.n_frames = 0
 
         # Detection is slow, give it its own thread so control keeps running.
         det_group = MutuallyExclusiveCallbackGroup()
@@ -155,6 +157,8 @@ class PersonFollower(Node):
         now = self.now_s()
         boxes = self.detector.detect(frame)
         target = self.tracker.update(boxes, now)
+        self.n_people = len(boxes)
+        self.n_frames += 1
         h, w = frame.shape[:2]
         if target is not None:
             self.target_bearing = bearing_from_box(target, w, self.p.hfov)
@@ -237,8 +241,11 @@ class PersonFollower(Node):
         return self.get_clock().now().nanoseconds * 1e-9
 
     def log_status(self):
+        fps = self.n_frames / 2.0
+        self.n_frames = 0
         self.get_logger().info(
-            f'{self.status} | cmd v={self.cmd[0]:.2f} w={self.cmd[1]:.2f}')
+            f'{self.status} | detector {fps:.1f} fps, {self.n_people} people in view'
+            f' | cmd v={self.cmd[0]:.2f} w={self.cmd[1]:.2f}')
 
     def publish_debug(self, frame, boxes, target, header):
         img = frame.copy()
