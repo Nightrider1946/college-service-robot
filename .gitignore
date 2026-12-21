@@ -3,3 +3,5 @@ install/
 log/
 .vscode/
 *.db
+__pycache__/
+.pytest_cache/

@@ -4,6 +4,7 @@ Conventions (ROS REP-103): x forward, angles positive to the LEFT, so a
 positive angular.z turns the robot left.
 """
 import math
+from collections import deque
 from dataclasses import dataclass
 
 
@@ -71,8 +72,13 @@ class TargetTracker:
         self.target = None
         self.last_seen = None
 
-    def update(self, boxes, now):
-        """Return the target Box in this frame, or None."""
+    def update(self, boxes, now, choose=None):
+        """Return the target Box in this frame, or None.
+
+        ``choose(boxes)`` picks whom to lock on to when there is no target
+        (e.g. the person nearest to where the lost person should be now). It
+        may return None to lock on to nobody yet. Default: the biggest box.
+        """
         match = None
         if self.target is not None and boxes:
             if self.target.track_id >= 0:
@@ -88,7 +94,10 @@ class TargetTracker:
             lost = (self.last_seen is None
                     or now - self.last_seen > self.lost_timeout)
             if lost and boxes:
-                match = max(boxes, key=lambda b: b.area)
+                if choose is not None:
+                    match = choose(boxes)
+                else:
+                    match = max(boxes, key=lambda b: b.area)
             elif lost:
                 self.reset()
 
@@ -195,3 +204,67 @@ def ramp(current, target, max_step):
 
 def wrap_angle(a):
     return math.atan2(math.sin(a), math.cos(a))
+
+
+class PersonTrack:
+    """Recent positions of the person in a fixed frame (map / odom).
+
+    Gives the walking velocity (least squares over ``window`` seconds) and a
+    prediction of where the person is after they leave the camera view.
+    """
+
+    def __init__(self, window=1.0, max_speed=2.0):
+        self.window = window
+        self.max_speed = max_speed
+        self.pts = deque()
+
+    def clear(self):
+        self.pts.clear()
+
+    def add(self, t, x, y):
+        self.pts.append((t, x, y))
+        while len(self.pts) > 2 and self.pts[0][0] < t - self.window:
+            self.pts.popleft()
+
+    def last(self):
+        return self.pts[-1] if self.pts else None
+
+    def velocity(self):
+        if len(self.pts) < 3 or self.pts[-1][0] - self.pts[0][0] < 0.3:
+            return 0.0, 0.0
+        n = len(self.pts)
+        mt = sum(p[0] for p in self.pts) / n
+        mx = sum(p[1] for p in self.pts) / n
+        my = sum(p[2] for p in self.pts) / n
+        stt = sum((p[0] - mt) ** 2 for p in self.pts)
+        vx = sum((p[0] - mt) * (p[1] - mx) for p in self.pts) / stt
+        vy = sum((p[0] - mt) * (p[2] - my) for p in self.pts) / stt
+        sp = math.hypot(vx, vy)
+        if sp > self.max_speed:
+            vx, vy = vx * self.max_speed / sp, vy * self.max_speed / sp
+        return vx, vy
+
+    def predict(self, t, max_dist):
+        """Where the person should be at time ``t`` (at most max_dist from the last fix)."""
+        last = self.last()
+        if last is None:
+            return None
+        vx, vy = self.velocity()
+        dt = max(0.0, t - last[0])
+        dx, dy = vx * dt, vy * dt
+        d = math.hypot(dx, dy)
+        if d > max_dist:
+            dx, dy = dx * max_dist / d, dy * max_dist / d
+        return last[1] + dx, last[2] + dy
+
+
+def approach_pose(rx, ry, px, py, distance):
+    """Goal ``distance`` m short of the person, on the robot->person line,
+    facing the person. If the robot is already that close, stay put."""
+    dx, dy = px - rx, py - ry
+    d = math.hypot(dx, dy)
+    yaw = math.atan2(dy, dx) if d > 1e-6 else 0.0
+    if d <= distance:
+        return rx, ry, yaw
+    k = (d - distance) / d
+    return rx + dx * k, ry + dy * k, yaw

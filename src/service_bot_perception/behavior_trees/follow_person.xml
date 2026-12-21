@@ -1,0 +1,25 @@
+<!--
+  Follow a moving goal (the spot follow_distance in front of the person).
+  person_follower publishes the new spot on /goal_update about twice a second;
+  the path is re-planned around obstacles each time. If one re-plan fails the
+  robot keeps the previous path instead of stopping.
+  Based on Nav2's follow_point.xml (Jazzy).
+-->
+<root BTCPP_format="4" main_tree_to_execute="MainTree">
+  <BehaviorTree ID="MainTree">
+    <PipelineSequence name="FollowPerson">
+      <ControllerSelector selected_controller="{selected_controller}" default_controller="FollowPath" topic_name="controller_selector"/>
+      <PlannerSelector selected_planner="{selected_planner}" default_planner="GridBased" topic_name="planner_selector"/>
+      <RateController hz="2.0">
+        <ForceSuccess>
+          <GoalUpdater input_goal="{goal}" output_goal="{updated_goal}">
+            <ComputePathToPose goal="{updated_goal}" path="{path}" planner_id="{selected_planner}" error_code_id="{compute_path_error_code}"/>
+          </GoalUpdater>
+        </ForceSuccess>
+      </RateController>
+      <KeepRunningUntilFailure>
+        <FollowPath path="{path}" controller_id="{selected_controller}" error_code_id="{follow_path_error_code}"/>
+      </KeepRunningUntilFailure>
+    </PipelineSequence>
+  </BehaviorTree>
+</root>

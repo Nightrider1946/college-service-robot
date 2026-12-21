@@ -9,6 +9,8 @@ phone_camera:
 
 person_follower:
   ros__parameters:
+    mode: nav2           # nav2 = Nav2 plans around obstacles (Nav2 must be running)
+                         # direct = no Nav2, drives straight at the person
     detector: yolo       # yolo (needs: pip3 install ultralytics) or hog (no install, weaker)
     yolo_model: yolov8n.pt
     yolo_imgsz: 416      # lower (320) = faster, higher (640) = sees people further away
@@ -42,6 +44,16 @@ person_follower:
     use_odom: true
     odom_frame: odom
     distance_filter: 0.5   # smooth the lidar distance (legs swing while walking)
-    search_angular: 0.0    # e.g. 0.3 to slowly turn and look for a lost person
+    search_angular: 0.4    # rad/s turning to look for a lost person, 0 = off
+
+    # nav2 mode
+    global_frame: map      # Nav2's map frame
+    follow_bt: ""          # "" = behavior_trees/follow_person.xml from this package
+    goal_rate: 2.0         # Hz, moving-goal updates
+    predict_time: 1.0      # s: when lost, go where the person should be 1 s later
+    predict_max_dist: 1.0  # m: but at most this far past where they were last seen
+    reacquire_radius: 1.5  # m: after losing them, only follow someone this close to that spot
+    reacquire_growth: 0.7  # m/s: ...growing while they are out of sight, since they keep walking
+    forget_time: 30.0      # s: after this, follow whoever shows up
     image_timeout: 1.0
     rate: 10.0

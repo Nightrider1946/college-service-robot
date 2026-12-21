@@ -1,9 +1,12 @@
 <!-- Person following with the phone camera.
      Start robot_hw.launch.xml first (motors + lidar), then:
        ros2 launch service_bot_perception person_follow.launch.xml phone_url:=http://<phone-ip>:8080/video
-     Do not run Nav2 at the same time: both would drive cmd_vel. -->
+     mode:=nav2 (default): start Nav2 first (localized on the map). Nav2 drives
+     and avoids obstacles; this only sends it the person's position.
+     mode:=direct: do NOT run Nav2, this node drives cmd_vel itself. -->
 <launch>
     <arg name="phone_url" default="http://192.168.1.23:8080/video" />
+    <arg name="mode" default="nav2" />
     <arg name="detector" default="yolo" />
     <arg name="follow_distance" default="1.0" />
     <arg name="enabled" default="true" />
@@ -17,6 +20,7 @@
 
     <node pkg="service_bot_perception" exec="person_follower" name="person_follower" output="screen">
         <param from="$(var params)" />
+        <param name="mode" value="$(var mode)" />
         <param name="detector" value="$(var detector)" />
         <param name="follow_distance" value="$(var follow_distance)" />
         <param name="enabled" value="$(var enabled)" />

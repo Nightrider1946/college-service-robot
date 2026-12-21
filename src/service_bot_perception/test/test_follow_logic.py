@@ -95,3 +95,37 @@ def test_scan_rank_sees_thin_obstacle():
     assert scan_range_at(ranges, 0.0, inc, 0.0, math.radians(25), rank=2) == 0.3
     ranges[1] = ranges[2] = 5.0               # single stray point is ignored
     assert scan_range_at(ranges, 0.0, inc, 0.0, math.radians(25), rank=2) == 5.0
+
+
+def test_person_track_velocity_and_predict():
+    from service_bot_perception.follow_logic import PersonTrack
+    tr = PersonTrack(window=1.0)
+    for i in range(11):
+        t = i * 0.1
+        tr.add(t, 1.0 + 0.5 * t, 2.0)        # walking +x at 0.5 m/s
+    vx, vy = tr.velocity()
+    assert abs(vx - 0.5) < 1e-6 and abs(vy) < 1e-6
+    x, y = tr.predict(3.0, max_dist=5.0)     # 2 s after last fix
+    assert abs(x - 2.5) < 1e-6 and abs(y - 2.0) < 1e-6
+    x, y = tr.predict(10.0, max_dist=1.0)    # capped
+    assert abs(x - 2.5) < 1e-6
+
+
+def test_approach_pose():
+    from service_bot_perception.follow_logic import approach_pose
+    x, y, yaw = approach_pose(0, 0, 3, 0, 1.0)
+    assert (round(x, 6), y, yaw) == (2.0, 0.0, 0.0)
+    x, y, yaw = approach_pose(0, 0, 0, 0.5, 1.0)   # already close: stay, face person
+    assert (x, y) == (0, 0) and abs(yaw - math.pi / 2) < 1e-9
+
+
+def test_tracker_choose_on_reacquire():
+    t = TargetTracker(lost_timeout=0.5)
+    a = Box(100, 100, 200, 400, track_id=1)
+    t.update([a], 0.0)
+    big = Box(250, 0, 480, 480, track_id=5)
+    small = Box(500, 200, 540, 300, track_id=6)
+    # after losing, pick by the chooser (e.g. near the predicted spot), not size
+    assert t.update([big, small], 1.0, choose=lambda bs: small) is small
+    t.reset()
+    assert t.update([big], 2.0, choose=lambda bs: None) is None
