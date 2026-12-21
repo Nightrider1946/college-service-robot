@@ -37,6 +37,11 @@ person_follower:
     safety_angle_deg: 25.0
 
     lost_timeout: 2.0
+    hold_time: 1.0         # keep following the last seen spot when YOLO misses a few frames
+    camera_latency: 0.25   # phone stream delay (s); the turn made since then is taken from odom
+    use_odom: true
+    odom_frame: odom
+    distance_filter: 0.5   # smooth the lidar distance (legs swing while walking)
     search_angular: 0.0    # e.g. 0.3 to slowly turn and look for a lost person
     image_timeout: 1.0
     rate: 10.0

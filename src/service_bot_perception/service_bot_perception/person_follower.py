@@ -37,7 +37,7 @@ from tf2_ros import Buffer, TransformListener
 from .detectors import make_detector
 from .follow_logic import (FollowParams, TargetTracker, bearing_from_box,
                            distance_from_box, follow_command, ramp,
-                           scan_range_at)
+                           scan_range_at, wrap_angle)
 
 
 class PersonFollower(Node):
@@ -70,6 +70,11 @@ class PersonFollower(Node):
         d('stop_distance', 0.4)          # m, nothing may be closer than this in front
         d('safety_angle_deg', 25.0)
         d('lost_timeout', 2.0)           # s, then lock on to someone else
+        d('hold_time', 1.0)              # s, keep following the last seen spot if frames miss
+        d('camera_latency', 0.25)        # s, phone stream delay, corrected with odometry
+        d('use_odom', True)              # correct for the robot's turn since the frame was taken
+        d('odom_frame', 'odom')
+        d('distance_filter', 0.5)        # 0 = no smoothing, 0.9 = heavy smoothing
         d('search_angular', 0.0)         # rad/s, >0 turns to look for a lost person
         d('image_timeout', 1.0)          # s without images -> stop
         d('rate', 10.0)
@@ -93,9 +98,13 @@ class PersonFollower(Node):
         self.scan_yaw_from_tf = bool(g('scan_yaw_from_tf'))
         self.scan_yaw_known = not self.scan_yaw_from_tf
         self.base_frame = str(g('base_frame'))
-        if self.scan_yaw_from_tf:
-            self.tf_buffer = Buffer()
-            self.tf_listener = TransformListener(self.tf_buffer, self)
+        self.hold_time = float(g('hold_time'))
+        self.camera_latency = float(g('camera_latency'))
+        self.use_odom = bool(g('use_odom'))
+        self.odom_frame = str(g('odom_frame'))
+        self.distance_filter = float(g('distance_filter'))
+        self.tf_buffer = Buffer()
+        self.tf_listener = TransformListener(self.tf_buffer, self)
         self.scan_window = math.radians(float(g('scan_window_deg')))
         self.stop_distance = float(g('stop_distance'))
         self.safety_angle = math.radians(float(g('safety_angle_deg')))
@@ -116,6 +125,9 @@ class PersonFollower(Node):
         # Latest results, written by the image callback, read by the control loop
         self.target_bearing = None
         self.target_cam_dist = None
+        self.target_time = None      # when the person was last seen
+        self.target_yaw = None       # robot heading (odom) when that frame was taken
+        self.dist_f = None
         self.last_image_time = None
         self.last_bearing_sign = 1.0
         self.scan = None
@@ -149,6 +161,7 @@ class PersonFollower(Node):
     def enable_cb(self, req, res):
         self.enabled = bool(req.data)
         self.tracker.reset()
+        self.target_time = None
         res.success = True
         res.message = 'following ON' if self.enabled else 'following OFF'
         self.get_logger().info(res.message)
@@ -185,6 +198,8 @@ class PersonFollower(Node):
         if msg.encoding == 'rgb8':
             frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
         now = self.now_s()
+        # Robot heading when this frame was taken (before the slow detector runs)
+        yaw_at_frame = self.odom_yaw(now - self.camera_latency)
         try:
             boxes = self.detector.detect(frame)
         except Exception as e:  # keep running and say why, instead of dying
@@ -198,11 +213,12 @@ class PersonFollower(Node):
             self.target_bearing = bearing_from_box(target, w, self.p.hfov)
             self.target_cam_dist = distance_from_box(
                 target, w, h, self.p.hfov, self.person_height)
+            self.target_time = now
+            self.target_yaw = yaw_at_frame
             if abs(self.target_bearing) > 0.05:
                 self.last_bearing_sign = math.copysign(1.0, self.target_bearing)
-        else:
-            self.target_bearing = None
-            self.target_cam_dist = None
+        # A missed frame does not clear the target: control() keeps following
+        # the last seen spot for hold_time seconds.
         self.last_image_time = now
         if self.debug_pub.get_subscription_count() > 0:
             self.publish_debug(frame, boxes, target, msg.header)
@@ -215,16 +231,27 @@ class PersonFollower(Node):
             self.status = 'paused'
         elif self.last_image_time is None or now - self.last_image_time > self.image_timeout:
             self.status = 'no camera images'
-        elif self.target_bearing is None:
+        elif self.target_time is None or now - self.target_time > self.hold_time:
             self.status = 'no person'
+            self.dist_f = None
             if self.search_angular > 0 and self.tracker.target is None:
                 self.status = 'searching'
                 ang = self.last_bearing_sign * self.search_angular
         else:
-            dist, src = self.person_distance(self.target_bearing, self.target_cam_dist)
-            lin, ang = follow_command(self.target_bearing, dist, self.p)
+            bearing = self.target_bearing
+            # The image is old (stream + detector delay). Subtract how far the
+            # robot has turned since then, or it over-turns and wobbles.
+            yaw_now = self.odom_yaw()
+            if yaw_now is not None and self.target_yaw is not None:
+                bearing = wrap_angle(bearing - (yaw_now - self.target_yaw))
+            dist, src = self.person_distance(bearing, self.target_cam_dist)
+            if dist is not None:
+                a = self.distance_filter if self.dist_f is not None else 0.0
+                self.dist_f = a * self.dist_f + (1.0 - a) * dist if a else dist
+                dist = self.dist_f
+            lin, ang = follow_command(bearing, dist, self.p, moving=self.cmd[0] > 0.02)
             dtxt = f'{dist:.2f} m ({src})' if dist is not None else 'unknown'
-            self.status = (f'following: angle {math.degrees(self.target_bearing):+.0f} deg, '
+            self.status = (f'following: angle {math.degrees(bearing):+.0f} deg, '
                            f'distance {dtxt}')
 
         front = self.front_clearance()
@@ -271,6 +298,21 @@ class PersonFollower(Node):
                              s.range_min, s.range_max, rank=2)
 
     # ---------------- helpers ----------------
+    def odom_yaw(self, at=None):
+        """Robot heading in the odom frame (now, or at time ``at`` in seconds)."""
+        if not self.use_odom:
+            return None
+        for t in ([at] if at is not None else []) + [None]:
+            stamp = rclpy.time.Time() if t is None else rclpy.time.Time(
+                nanoseconds=int(t * 1e9))
+            try:
+                tf = self.tf_buffer.lookup_transform(self.odom_frame, self.base_frame, stamp)
+            except Exception:
+                continue
+            q = tf.transform.rotation
+            return math.atan2(2.0 * (q.w * q.z + q.x * q.y), 1.0 - 2.0 * (q.y * q.y + q.z * q.z))
+        return None
+
     def now_s(self):
         return self.get_clock().now().nanoseconds * 1e-9
 

@@ -163,10 +163,13 @@ class FollowParams:
     hfov: float = math.radians(65.0)
 
 
-def follow_command(bearing, distance, p):
+def follow_command(bearing, distance, p, moving=False):
     """(linear, angular) velocity to keep the person centred at follow_distance.
 
     ``distance`` may be None (unknown): then the robot only turns.
+    ``moving``: the robot is already driving. It then keeps going until it is
+    much closer to follow_distance (hysteresis), instead of stopping and
+    starting again around the edge of the deadband.
     """
     ang = 0.0
     if abs(bearing) > p.angle_deadband:
@@ -175,10 +178,12 @@ def follow_command(bearing, distance, p):
     lin = 0.0
     if distance is not None:
         err = distance - p.follow_distance
-        if abs(err) > p.distance_deadband:
+        deadband = p.distance_deadband * (0.3 if moving else 1.0)
+        if abs(err) > deadband:
             lin = clamp(p.k_linear * err, -p.max_reverse, p.max_linear)
-        # Drive slower while the person is off to the side, so we turn first.
-        turn_factor = clamp(1.0 - abs(bearing) / (p.hfov / 2.0), 0.0, 1.0)
+        # Person far off to the side (> 15 deg): drive slower so we turn first.
+        free = math.radians(15.0)
+        turn_factor = clamp(1.0 - (abs(bearing) - free) / (p.hfov / 2.0 - free), 0.0, 1.0)
         lin *= turn_factor
     return lin, ang
 
@@ -186,3 +191,7 @@ def follow_command(bearing, distance, p):
 def ramp(current, target, max_step):
     """Limit how fast a velocity can change per control step."""
     return current + clamp(target - current, -max_step, max_step)
+
+
+def wrap_angle(a):
+    return math.atan2(math.sin(a), math.cos(a))
