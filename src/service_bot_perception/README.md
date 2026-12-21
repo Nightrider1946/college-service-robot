@@ -40,8 +40,8 @@ cd ~/service_bot                       # your workspace
 # copy this folder to ~/service_bot/src/service_bot_perception, then:
 sudo apt install python3-opencv python3-numpy ros-$ROS_DISTRO-rqt-image-view
 # YOLO person detector (downloads a 6 MB model the first time it runs):
-pip3 install ultralytics "numpy<2"                           # Ubuntu 22.04 / Humble
-# pip3 install ultralytics --break-system-packages          # Ubuntu 24.04 / Jazzy
+pip3 install ultralytics lap "numpy<2"                       # Ubuntu 22.04 / Humble
+# pip3 install ultralytics lap --break-system-packages      # Ubuntu 24.04 / Jazzy
 colcon build --packages-select service_bot_perception --symlink-install
 source install/setup.bash
 ```
@@ -105,6 +105,8 @@ Everything else is in `config/person_follow.yaml`.
 | Problem | Fix |
 |---|---|
 | `Cannot open http://...` | App not running, wrong IP, or not on the same network. Open the URL in the laptop browser first. |
+| Camera window shows only a **gray gradient** | That is rqt's "no image received yet" picture: the follower is not publishing. Look at the `person_follower` lines in the launch terminal. Usually YOLO is still downloading its model, or a Python package is missing (`ultralytics`, `lap`); the error says which. |
+| `people in view` stays 0 | Stand back so most of your body is in the picture, good light, phone in landscape. Try `confidence: 0.3`. |
 | Picture sideways / upside down | `rotate: 90`, `180` or `270` in the yaml (phone_camera section). |
 | Video lags a lot | Lower the resolution in the IP Webcam app, keep `width: 640`, use the phone hotspot. |
 | Turns the **wrong way** (away from you) | The camera image is mirrored: in IP Webcam turn off *mirror / flip*. Using the front camera mirrors too, use the back camera. |

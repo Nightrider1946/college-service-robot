@@ -95,7 +95,9 @@ class PersonFollower(Node):
         self.max_dv = float(g('max_accel')) / self.rate
         self.max_dw = float(g('max_ang_accel')) / self.rate
 
-        self.get_logger().info(f"Loading detector '{g('detector')}'...")
+        self.get_logger().info(
+            f"Loading detector '{g('detector')}' (YOLO downloads its model the first "
+            'time, this can take a minute)...')
         self.detector = make_detector(
             g('detector'), model=g('yolo_model'), imgsz=int(g('yolo_imgsz')),
             conf=float(g('confidence')), device=str(g('device')))
@@ -129,7 +131,7 @@ class PersonFollower(Node):
         self.create_timer(1.0 / self.rate, self.control, callback_group=ctl_group)
         self.create_timer(2.0, self.log_status, callback_group=ctl_group)
         self.get_logger().info(
-            f"Ready. Following is {'ON' if self.enabled else 'OFF'}. Toggle with: "
+            f"Detector loaded. Following is {'ON' if self.enabled else 'OFF'}. Toggle with: "
             "ros2 service call /person_follower/enable std_srvs/srv/SetBool "
             "\"{data: false}\"")
 
@@ -155,7 +157,11 @@ class PersonFollower(Node):
         if msg.encoding == 'rgb8':
             frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
         now = self.now_s()
-        boxes = self.detector.detect(frame)
+        try:
+            boxes = self.detector.detect(frame)
+        except Exception as e:  # keep running and say why, instead of dying
+            self.get_logger().error(f'Detector failed: {e!r}', throttle_duration_sec=5.0)
+            boxes = []
         target = self.tracker.update(boxes, now)
         self.n_people = len(boxes)
         self.n_frames += 1

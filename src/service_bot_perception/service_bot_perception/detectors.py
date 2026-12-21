@@ -20,10 +20,20 @@ class YoloDetector:
                 'ultralytics is not installed. Run: '
                 'pip3 install ultralytics   (add --break-system-packages on '
                 'Ubuntu 24.04), or start with detector:=hog') from e
-        self.model = YOLO(model)
+        try:
+            import lap  # noqa: F401  (needed by the ByteTrack tracker)
+        except ImportError as e:
+            raise RuntimeError(
+                "Python package 'lap' is missing (YOLO tracking needs it). Run: "
+                'pip3 install lap   (add --break-system-packages on Ubuntu 24.04)') from e
+        self.model = YOLO(model)  # downloads the model the first time (needs internet)
         self.imgsz = imgsz
         self.conf = conf
         self.device = device
+        # Warm up once at start so download / setup errors show up right away.
+        import numpy as np
+        self.model.predict(np.zeros((imgsz, imgsz, 3), np.uint8), imgsz=imgsz,
+                           device=device, verbose=False)
 
     def detect(self, frame):
         res = self.model.track(
