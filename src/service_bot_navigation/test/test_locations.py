@@ -59,3 +59,15 @@ def test_pixel_to_map(tmp_path):
     x, y = locations.pixel_to_map(str(tmp_path / 'm.yaml'), 433, 1199)
     assert abs(x - (-10.0 + 433.5 * 0.05)) < 1e-9
     assert abs(y - (-20.0 + (1619 - 1199 - 0.5) * 0.05)) < 1e-9
+
+
+def test_web_location_list(tmp_path):
+    from service_bot_navigation import web_control
+    f = str(tmp_path / 'locations.yaml')
+    locations.set_location(f, 'home', 0, 0, 0, map_name='real_map2')
+    locations.set_location(f, 'gym', 6.5, -35.0, 1.0)
+    map_name, locs = web_control.location_list(f)
+    assert map_name == 'real_map2'
+    assert [l['name'] for l in locs] == ['home', 'gym']
+    assert locs[0]['unset'] is True and locs[1]['unset'] is False
+    assert web_control.location_list(str(tmp_path / 'missing.yaml')) == (None, [])
