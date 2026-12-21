@@ -1,0 +1,27 @@
+<!-- Person following with the phone camera.
+     Start robot_hw.launch.xml first (motors + lidar), then:
+       ros2 launch service_bot_perception person_follow.launch.xml phone_url:=http://<phone-ip>:8080/video
+     Do not run Nav2 at the same time: both would drive cmd_vel. -->
+<launch>
+    <arg name="phone_url" default="http://192.168.1.23:8080/video" />
+    <arg name="detector" default="yolo" />
+    <arg name="follow_distance" default="1.0" />
+    <arg name="enabled" default="true" />
+    <arg name="view" default="true" />
+    <let name="params" value="$(find-pkg-share service_bot_perception)/config/person_follow.yaml" />
+
+    <node pkg="service_bot_perception" exec="phone_camera" name="phone_camera" output="screen">
+        <param from="$(var params)" />
+        <param name="url" value="$(var phone_url)" type="str" />
+    </node>
+
+    <node pkg="service_bot_perception" exec="person_follower" name="person_follower" output="screen">
+        <param from="$(var params)" />
+        <param name="detector" value="$(var detector)" />
+        <param name="follow_distance" value="$(var follow_distance)" />
+        <param name="enabled" value="$(var enabled)" />
+    </node>
+
+    <node if="$(var view)" pkg="rqt_image_view" exec="rqt_image_view" name="follow_view"
+          args="/person_follower/debug_image" />
+</launch>

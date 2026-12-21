@@ -1,0 +1,285 @@
+#!/usr/bin/env python3
+"""Follow a person seen by the camera, using the lidar for distance and safety.
+
+Subscribes: camera/image_raw (sensor_msgs/Image), scan (sensor_msgs/LaserScan)
+Publishes : cmd_vel (geometry_msgs/Twist)
+            person_follower/debug_image (sensor_msgs/Image), boxes drawn on
+            the camera image, view it with rqt_image_view
+Services  : person_follower/enable (std_srvs/SetBool), start / pause following
+
+How it works:
+  1. The detector finds people in the image. The tracker locks on to the
+     closest one (biggest box) and keeps following that same person.
+  2. Turn: the box's left/right position gives the angle to the person,
+     the robot turns to keep them in the middle.
+  3. Drive: the lidar range in that direction gives the distance (falls
+     back to the box size if the lidar has nothing there). The robot drives
+     to keep ``follow_distance`` metres away.
+  4. Safety: it never drives forward if the lidar sees anything closer than
+     ``stop_distance`` in front, and stops when the person or the camera is
+     lost.
+"""
+import math
+
+import cv2
+import numpy as np
+import rclpy
+from geometry_msgs.msg import Twist
+from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
+from rclpy.executors import MultiThreadedExecutor
+from rclpy.node import Node
+from rclpy.qos import QoSProfile, ReliabilityPolicy, HistoryPolicy, qos_profile_sensor_data
+from sensor_msgs.msg import Image, LaserScan
+from std_srvs.srv import SetBool
+
+from .detectors import make_detector
+from .follow_logic import (FollowParams, TargetTracker, bearing_from_box,
+                           distance_from_box, follow_command, ramp,
+                           scan_range_at)
+
+
+class PersonFollower(Node):
+    def __init__(self):
+        super().__init__('person_follower')
+        d = self.declare_parameter
+        d('detector', 'yolo')            # 'yolo' or 'hog'
+        d('yolo_model', 'yolov8n.pt')    # downloaded automatically the first time
+        d('yolo_imgsz', 416)
+        d('device', 'cpu')               # 'cpu', or '0' for an NVIDIA GPU
+        d('confidence', 0.4)
+        d('enabled', True)
+        d('follow_distance', 1.0)
+        d('distance_deadband', 0.15)
+        d('angle_deadband_deg', 3.0)
+        d('k_linear', 0.6)
+        d('k_angular', 1.5)
+        d('max_linear', 0.22)
+        d('max_reverse', 0.0)
+        d('max_angular', 0.6)
+        d('max_accel', 0.5)              # m/s^2
+        d('max_ang_accel', 2.0)          # rad/s^2
+        d('camera_hfov_deg', 65.0)       # horizontal field of view of the phone camera
+        d('person_height', 1.7)          # m, for the camera-only distance guess
+        d('use_scan', True)
+        d('scan_yaw_offset', 0.0)        # = lidar_yaw used in robot_hw.launch.xml
+        d('scan_window_deg', 4.0)
+        d('stop_distance', 0.4)          # m, nothing may be closer than this in front
+        d('safety_angle_deg', 25.0)
+        d('lost_timeout', 2.0)           # s, then lock on to someone else
+        d('search_angular', 0.0)         # rad/s, >0 turns to look for a lost person
+        d('image_timeout', 1.0)          # s without images -> stop
+        d('rate', 10.0)
+
+        g = lambda n: self.get_parameter(n).value  # noqa: E731
+        self.enabled = bool(g('enabled'))
+        self.p = FollowParams(
+            follow_distance=float(g('follow_distance')),
+            distance_deadband=float(g('distance_deadband')),
+            angle_deadband=math.radians(float(g('angle_deadband_deg'))),
+            k_linear=float(g('k_linear')),
+            k_angular=float(g('k_angular')),
+            max_linear=float(g('max_linear')),
+            max_reverse=float(g('max_reverse')),
+            max_angular=float(g('max_angular')),
+            hfov=math.radians(float(g('camera_hfov_deg'))),
+        )
+        self.person_height = float(g('person_height'))
+        self.use_scan = bool(g('use_scan'))
+        self.scan_yaw_offset = float(g('scan_yaw_offset'))
+        self.scan_window = math.radians(float(g('scan_window_deg')))
+        self.stop_distance = float(g('stop_distance'))
+        self.safety_angle = math.radians(float(g('safety_angle_deg')))
+        self.search_angular = float(g('search_angular'))
+        self.image_timeout = float(g('image_timeout'))
+        self.rate = float(g('rate'))
+        self.max_dv = float(g('max_accel')) / self.rate
+        self.max_dw = float(g('max_ang_accel')) / self.rate
+
+        self.get_logger().info(f"Loading detector '{g('detector')}'...")
+        self.detector = make_detector(
+            g('detector'), model=g('yolo_model'), imgsz=int(g('yolo_imgsz')),
+            conf=float(g('confidence')), device=str(g('device')))
+        self.tracker = TargetTracker(lost_timeout=float(g('lost_timeout')))
+
+        # Latest results, written by the image callback, read by the control loop
+        self.target_bearing = None
+        self.target_cam_dist = None
+        self.last_image_time = None
+        self.last_bearing_sign = 1.0
+        self.scan = None
+        self.cmd = (0.0, 0.0)
+        self.was_moving = False
+        self.status = 'waiting for camera'
+
+        # Detection is slow, give it its own thread so control keeps running.
+        det_group = MutuallyExclusiveCallbackGroup()
+        ctl_group = MutuallyExclusiveCallbackGroup()
+        latest_only = QoSProfile(reliability=ReliabilityPolicy.BEST_EFFORT,
+                                 history=HistoryPolicy.KEEP_LAST, depth=1)
+        self.create_subscription(Image, 'camera/image_raw', self.image_cb,
+                                 latest_only, callback_group=det_group)
+        self.create_subscription(LaserScan, 'scan', self.scan_cb,
+                                 qos_profile_sensor_data, callback_group=ctl_group)
+        self.cmd_pub = self.create_publisher(Twist, 'cmd_vel', 10)
+        self.debug_pub = self.create_publisher(Image, 'person_follower/debug_image', 1)
+        self.create_service(SetBool, 'person_follower/enable', self.enable_cb,
+                            callback_group=ctl_group)
+        self.create_timer(1.0 / self.rate, self.control, callback_group=ctl_group)
+        self.create_timer(2.0, self.log_status, callback_group=ctl_group)
+        self.get_logger().info(
+            f"Ready. Following is {'ON' if self.enabled else 'OFF'}. Toggle with: "
+            "ros2 service call /person_follower/enable std_srvs/srv/SetBool "
+            "\"{data: false}\"")
+
+    # ---------------- callbacks ----------------
+    def enable_cb(self, req, res):
+        self.enabled = bool(req.data)
+        self.tracker.reset()
+        res.success = True
+        res.message = 'following ON' if self.enabled else 'following OFF'
+        self.get_logger().info(res.message)
+        return res
+
+    def scan_cb(self, msg):
+        self.scan = msg
+
+    def image_cb(self, msg):
+        if msg.encoding not in ('bgr8', 'rgb8'):
+            self.get_logger().error(f'Unsupported image encoding {msg.encoding}',
+                                    throttle_duration_sec=5.0)
+            return
+        frame = np.frombuffer(msg.data, dtype=np.uint8).reshape(
+            msg.height, msg.step // 3, 3)[:, :msg.width]
+        if msg.encoding == 'rgb8':
+            frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
+        now = self.now_s()
+        boxes = self.detector.detect(frame)
+        target = self.tracker.update(boxes, now)
+        h, w = frame.shape[:2]
+        if target is not None:
+            self.target_bearing = bearing_from_box(target, w, self.p.hfov)
+            self.target_cam_dist = distance_from_box(
+                target, w, h, self.p.hfov, self.person_height)
+            if abs(self.target_bearing) > 0.05:
+                self.last_bearing_sign = math.copysign(1.0, self.target_bearing)
+        else:
+            self.target_bearing = None
+            self.target_cam_dist = None
+        self.last_image_time = now
+        if self.debug_pub.get_subscription_count() > 0:
+            self.publish_debug(frame, boxes, target, msg.header)
+
+    # ---------------- control loop ----------------
+    def control(self):
+        lin, ang = 0.0, 0.0
+        now = self.now_s()
+        if not self.enabled:
+            self.status = 'paused'
+        elif self.last_image_time is None or now - self.last_image_time > self.image_timeout:
+            self.status = 'no camera images'
+        elif self.target_bearing is None:
+            self.status = 'no person'
+            if self.search_angular > 0 and self.tracker.target is None:
+                self.status = 'searching'
+                ang = self.last_bearing_sign * self.search_angular
+        else:
+            dist, src = self.person_distance(self.target_bearing, self.target_cam_dist)
+            lin, ang = follow_command(self.target_bearing, dist, self.p)
+            dtxt = f'{dist:.2f} m ({src})' if dist is not None else 'unknown'
+            self.status = (f'following: angle {math.degrees(self.target_bearing):+.0f} deg, '
+                           f'distance {dtxt}')
+
+        front = self.front_clearance()
+        if lin > 0 and front is not None and front < self.stop_distance:
+            lin = 0.0
+            self.status += f' | BLOCKED, obstacle at {front:.2f} m'
+
+        lin = ramp(self.cmd[0], lin, self.max_dv)
+        ang = ramp(self.cmd[1], ang, self.max_dw)
+        if lin > 0 and front is not None and front < self.stop_distance:
+            lin = 0.0  # no ramp-down into an obstacle
+        self.cmd = (lin, ang)
+
+        moving = abs(lin) > 1e-3 or abs(ang) > 1e-3
+        # Publish while moving, plus one zero command when we stop. Staying
+        # quiet when idle lets you still drive with teleop.
+        if moving or self.was_moving:
+            t = Twist()
+            t.linear.x = lin
+            t.angular.z = ang
+            self.cmd_pub.publish(t)
+        self.was_moving = moving
+
+    def person_distance(self, bearing, cam_dist):
+        """Pick the lidar range in the person's direction if it makes sense."""
+        lidar = None
+        if self.use_scan and self.scan is not None:
+            s = self.scan
+            lidar = scan_range_at(s.ranges, s.angle_min, s.angle_increment,
+                                  bearing - self.scan_yaw_offset, self.scan_window,
+                                  s.range_min, s.range_max)
+        if lidar is not None and (cam_dist is None or lidar < 1.5 * cam_dist):
+            return lidar, 'lidar'
+        if cam_dist is not None:
+            return cam_dist, 'camera'
+        return None, ''
+
+    def front_clearance(self):
+        if self.scan is None:
+            return None
+        s = self.scan
+        return scan_range_at(s.ranges, s.angle_min, s.angle_increment,
+                             -self.scan_yaw_offset, self.safety_angle,
+                             s.range_min, s.range_max)
+
+    # ---------------- helpers ----------------
+    def now_s(self):
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    def log_status(self):
+        self.get_logger().info(
+            f'{self.status} | cmd v={self.cmd[0]:.2f} w={self.cmd[1]:.2f}')
+
+    def publish_debug(self, frame, boxes, target, header):
+        img = frame.copy()
+        for b in boxes:
+            colour = (0, 220, 0) if b is target else (0, 140, 255)
+            cv2.rectangle(img, (int(b.x1), int(b.y1)), (int(b.x2), int(b.y2)), colour, 2)
+            label = f'id {b.track_id}' if b.track_id >= 0 else f'{b.score:.2f}'
+            cv2.putText(img, label, (int(b.x1), max(15, int(b.y1) - 5)),
+                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, colour, 2)
+        cv2.putText(img, self.status[:70], (5, img.shape[0] - 10),
+                    cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 1)
+        msg = Image()
+        msg.header = header
+        msg.height, msg.width = img.shape[:2]
+        msg.encoding = 'bgr8'
+        msg.step = msg.width * 3
+        msg.data = img.tobytes()
+        self.debug_pub.publish(msg)
+
+    def stop(self):
+        self.cmd_pub.publish(Twist())
+
+
+def main():
+    rclpy.init()
+    node = PersonFollower()
+    executor = MultiThreadedExecutor(num_threads=2)
+    executor.add_node(node)
+    try:
+        executor.spin()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        try:
+            node.stop()
+        except Exception:
+            pass
+        node.destroy_node()
+        if rclpy.ok():
+            rclpy.shutdown()
+
+
+if __name__ == '__main__':
+    main()
